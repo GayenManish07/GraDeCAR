@@ -1,5 +1,6 @@
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
+import { Presentation } from './components/Presentation';
 import { Abstract } from './components/Abstract';
 import { Methodology } from './components/Methodology';
 import { Results } from './components/Results';
@@ -13,6 +14,7 @@ export default function App() {
       <Header />
       <main className="flex-grow">
         <Hero />
+        <Presentation />
         <Abstract />
         <Methodology />
         <Results />

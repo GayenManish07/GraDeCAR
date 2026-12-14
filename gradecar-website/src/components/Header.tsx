@@ -1,6 +1,7 @@
 import { Github } from 'lucide-react';
 
 const navLinks = [
+  { href: '#presentation', label: 'Oral Talk' },
   { href: '#abstract', label: 'Overview' },
   { href: '#data-noise', label: 'Data & Noise' },
   { href: '#methodology', label: 'Methodology' },

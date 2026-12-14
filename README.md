@@ -1,11 +1,14 @@
 # GraDeCAR: Gradual Denoising by Contrastive Agreement-based Relabeling
 
-[![WACVW 2026](https://img.shields.io/badge/WACVW-2026-0F5C6E.svg)](https://openaccess.thecvf.com/)
-[![Project Page](https://img.shields.io/badge/Project-Page-C86D2D.svg)](https://gayenmanish07.github.io/GraDeCAR/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.5+-ee4c2c.svg)](https://pytorch.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Project Page](https://img.shields.io/badge/Project_Page-Interactive_Results_&_Talk-0F5C6E?style=for-the-badge)](https://gayenmanish07.github.io/GraDeCAR/)
+[![Oral Talk](https://img.shields.io/badge/YouTube-WACVW_2026_Oral_Talk-C86D2D?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/i6tUAJTw1lI)
+[![WACVW 2026](https://img.shields.io/badge/WACVW-2026-161922?style=for-the-badge)](https://openaccess.thecvf.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
-Official PyTorch implementation of **GraDeCAR** (*WACV Workshops 2026*, pp. 369–378) for robust medical image classification under severe label noise and class imbalance. For interactive benchmark results, noise-matrix visualizations, and ablations, visit the **[Project Page](https://gayenmanish07.github.io/GraDeCAR/)**.
+> [!IMPORTANT]
+> **Arriving from the paper?** Visit the **[GraDeCAR Project Page →](https://gayenmanish07.github.io/GraDeCAR/)** for the **WACVW 2026 Oral Presentation video**, interactive benchmark charts (APTOS 2019 & HAM10000), noise-matrix visualizer, and ablation explorer.
+
+Official PyTorch implementation of **GraDeCAR** (*WACV Workshops 2026*, pp. 369–378) for robust medical image classification under severe label noise and class imbalance.
 
 <p align="center">
   <img src="assets/arch_final.png" alt="GraDeCAR Architecture" width="85%"/>

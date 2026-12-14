@@ -235,6 +235,10 @@ export const EXPERIMENTAL_SPECS = [
   { label: 'Reproducibility & Hardware', value: 'Fixed seed = 7, NVIDIA H100 (94 GB VRAM)' },
 ];
 
+export const YOUTUBE_VIDEO_ID = 'i6tUAJTw1lI';
+export const YOUTUBE_WATCH_URL = `https://youtu.be/${YOUTUBE_VIDEO_ID}`;
+export const YOUTUBE_EMBED_URL = `https://www.youtube-nocookie.com/embed/${YOUTUBE_VIDEO_ID}?rel=0`;
+
 export const BIBTEX_STRING = `@InProceedings{Gayen_2026_WACVW,
     author    = {Gayen, Manish and Das, Samiran and Bhattacharya, Shubhobrata},
     title     = {GraDeCAR- Gradual Denoising by Contrastive Agreement-based Relabeling for Tackling Label Noise in Medical Imaging},

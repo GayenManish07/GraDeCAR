@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { ArrowDownRight, BarChart3, BookOpen, Github, Quote } from 'lucide-react';
+import { ArrowDownRight, BarChart3, BookOpen, Github, PlayCircle, Quote } from 'lucide-react';
 import { AUTHORS } from '../data/paperData';
 
 const headlineStats = [
@@ -80,6 +80,13 @@ export function Hero() {
 
           {/* Primary Actions */}
           <div className="flex flex-wrap items-center justify-center gap-3 mb-14">
+            <a
+              href="#presentation"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--color-amber)] text-white text-sm font-medium hover:opacity-90 transition-opacity"
+            >
+              <PlayCircle className="w-4 h-4" />
+              Watch Oral Talk
+            </a>
             <a
               href="https://github.com/GayenManish07/GraDeCAR"
               target="_blank"
