@@ -273,7 +273,7 @@ export function Methodology() {
               Evaluated with <strong>Accuracy</strong>, <strong>Macro-Averaged F1</strong> (unbiased
               under class imbalance), and <strong>Quadratic Weighted Kappa (QWK)</strong> on ordinal
               DR grades where disagreement penalty scales quadratically as{' '}
-              <span className="font-mono">w_ij = (i − j)² / (C − 1)²</span>.
+              <span className="font-mono">w<sub>ij</sub> = (i − j)² / (C − 1)²</span>.
             </p>
           </div>
 

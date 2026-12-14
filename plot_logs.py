@@ -12,15 +12,22 @@ import matplotlib.pyplot as plt
 
 
 ROUND_PATTERN = re.compile(r"--- Contrastive Round (\d+)")
+FINAL_RETRAIN_PATTERN = re.compile(r"--- Final Retraining")
 CONTRASTIVE_LOSS_PATTERN = re.compile(r"Avg Loss:\s*([\d.]+)")
-CNN_LOSS_PATTERN = re.compile(r"(?:ResNet|CNN-1) Epoch \d+(?:/\d+)? - Loss:\s*([\d.]+)")
+CNN_LOSS_PATTERN = re.compile(
+    r"(?<!Final )(?:ResNet|CNN-1) Epoch \d+(?:/\d+)? - Loss:\s*([\d.]+)"
+)
 POOL_PATTERN = re.compile(r"Updated confident pool:\s*(\d+)\s*/\s*(\d+)\s*\(([\d.]+)%\)")
 
 
 def parse_training_log(
     log_file: str,
 ) -> Tuple[List[int], List[Optional[float]], List[Optional[float]], List[float], List[float], List[float]]:
-    """Extract per-round losses, global epoch losses, and confident pool percentages."""
+    """Extract per-round losses, iterative epoch losses, and confident pool percentages.
+
+    Stops iterative round/epoch aggregation at `--- Final Retraining` so Stage 3
+    weight-reset retraining losses do not overwrite the final round's loss.
+    """
     rounds: List[int] = []
     round_contrastive: List[Optional[float]] = []
     round_cnn: List[Optional[float]] = []
@@ -31,9 +38,24 @@ def parse_training_log(
     current_round: Optional[int] = None
     last_c_loss: Optional[float] = None
     last_r_loss: Optional[float] = None
+    in_final_retrain = False
 
     with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
         for line in f:
+            if FINAL_RETRAIN_PATTERN.search(line):
+                if current_round is not None:
+                    rounds.append(current_round)
+                    round_contrastive.append(last_c_loss)
+                    round_cnn.append(last_r_loss)
+                    current_round = None
+                    last_c_loss = None
+                    last_r_loss = None
+                in_final_retrain = True
+                continue
+
+            if in_final_retrain:
+                continue
+
             round_match = ROUND_PATTERN.search(line)
             if round_match:
                 if current_round is not None:

@@ -94,6 +94,36 @@ class TestLogParser(unittest.TestCase):
         finally:
             os.remove(tmp_path)
 
+    def test_parse_training_log_excludes_final_retraining_from_last_round(self):
+        sample_log = "\n".join(
+            [
+                "--- Contrastive Round 1/2 (epochs=30, confident=2000/2929) ---",
+                "Epoch 1/30 | Avg Loss: 2.3456",
+                "ResNet Epoch 1/30 - Loss: 0.8765",
+                "Updated confident pool: 2150 / 2929 (73.4%)",
+                "--- Contrastive Round 2/2 (epochs=27, confident=2150/2929) ---",
+                "Epoch 1/27 | Avg Loss: 1.5432",
+                "ResNet Epoch 1/27 - Loss: 0.4321",
+                "Updated confident pool: 2300 / 2929 (78.5%)",
+                "--- Final Retraining from Reset Weights (epochs=30, confident=2300/2929) ---",
+                "Epoch 1/30 | Avg Loss: 3.1111",
+                "Final ResNet Epoch 1/30 - Loss: 1.2222",
+            ]
+        )
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".log", delete=False) as tf:
+            tf.write(sample_log)
+            tmp_path = tf.name
+        try:
+            rounds, r_con, r_cnn, e_con, e_cnn, pcts = parse_training_log(tmp_path)
+            self.assertEqual(rounds, [1, 2])
+            self.assertEqual(r_con, [2.3456, 1.5432])
+            self.assertEqual(r_cnn, [0.8765, 0.4321])
+            self.assertEqual(e_con, [2.3456, 1.5432])
+            self.assertEqual(e_cnn, [0.8765, 0.4321])
+            self.assertEqual(pcts, [73.4, 78.5])
+        finally:
+            os.remove(tmp_path)
+
 
 class TestPrepareSplits(unittest.TestCase):
     def test_aptos_80_10_10_exact_stratified_counts(self):
@@ -140,17 +170,55 @@ class TestPrepareSplits(unittest.TestCase):
 class TestTorchDependentComponents(unittest.TestCase):
     def test_loader_and_relabelable_if_torch_available(self):
         try:
-            import torch  # noqa: F401
+            import torch
+            import torch.nn as nn
         except ImportError:
             self.skipTest("PyTorch not installed in this environment")
 
         from loader import MedicalImageDataset, RelabelableDataset
         from main import compute_epoch_schedule
+        from models import ContrastiveWrapper, SupConLoss, mixup_data
 
         self.assertEqual(compute_epoch_schedule(30, 10, anneal=True), [30, 27, 24, 21, 18, 15, 12, 9, 6, 3])
         self.assertEqual(compute_epoch_schedule(30, 12, anneal=True)[-2:], [1, 1])
         self.assertEqual(compute_epoch_schedule(30, 3, anneal=False), [30, 30, 30])
 
+        # Verify SupConLoss, mixup_data, and ContrastiveWrapper without network weight downloads
+        feats = torch.randn(8, 16, requires_grad=True)
+        lbls = torch.tensor([0, 0, 1, 1, 2, 2, 0, 1])
+        supcon = SupConLoss(temperature=0.07)
+        loss = supcon(feats, lbls)
+        self.assertTrue(torch.isfinite(loss).item())
+        loss.backward()
+        self.assertIsNotNone(feats.grad)
+
+        x_in = torch.randn(4, 3, 8, 8)
+        y_in = torch.tensor([0, 1, 2, 0])
+        mx, ya, yb, lam = mixup_data(x_in, y_in, alpha=0.0)
+        self.assertEqual(lam, 1.0)
+        self.assertTrue(torch.equal(mx, x_in))
+        mx2, _, _, lam2 = mixup_data(x_in, y_in, alpha=0.25)
+        self.assertEqual(mx2.shape, x_in.shape)
+        self.assertTrue(0.0 <= lam2 <= 1.0)
+
+        class _DummyEncoder(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.body = nn.Linear(12, 16)
+                self.fc = nn.Linear(16, 5)
+
+            def forward(self, x):
+                return self.fc(self.body(x))
+
+        wrapper = ContrastiveWrapper(_DummyEncoder(), num_classes=5)
+        sample_vec = torch.randn(4, 12)
+        normed = wrapper(sample_vec)
+        self.assertEqual(normed.shape, (4, 16))
+        self.assertTrue(torch.allclose(normed.norm(dim=1), torch.ones(4), atol=1e-5))
+        logits = wrapper.linear(wrapper.encoder(sample_vec))
+        self.assertEqual(logits.shape, (4, 5))
+
+        # Standard images/ layout
         with tempfile.TemporaryDirectory() as tmpdir:
             img_dir = os.path.join(tmpdir, "images")
             os.makedirs(img_dir)
@@ -179,6 +247,28 @@ class TestTorchDependentComponents(unittest.TestCase):
             self.assertEqual(rel.get_label(0), 2)
             self.assertEqual(rel.original_labels[0], 0)
             self.assertEqual(rel.current_labels[0], 2)
+
+        # Kaggle HAM10000 dual-part folder layout + string labels
+        with tempfile.TemporaryDirectory() as tmpdir:
+            part1 = os.path.join(tmpdir, "HAM10000_images_part_1")
+            part2 = os.path.join(tmpdir, "HAM10000_images_part_2")
+            os.makedirs(part1)
+            os.makedirs(part2)
+            Image.new("RGB", (16, 16), color=(10, 20, 30)).save(os.path.join(part1, "ISIC_001.jpg"))
+            Image.new("RGB", (16, 16), color=(40, 50, 60)).save(os.path.join(part2, "ISIC_002.jpg"))
+            csv_path = os.path.join(tmpdir, "train.csv")
+            with open(csv_path, "w") as f:
+                f.write("image_id,dx\nISIC_001,nv\nISIC_002,mel\n")
+
+            ham_ds = MedicalImageDataset(
+                root=tmpdir,
+                csv_file=csv_path,
+                train=True,
+                noise_type="none",
+                noise_rate=0.0,
+            )
+            self.assertEqual(len(ham_ds), 2)
+            self.assertEqual(ham_ds.label_map, {"mel": 0, "nv": 1})
 
 
 if __name__ == "__main__":

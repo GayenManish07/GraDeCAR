@@ -3,6 +3,7 @@
 [![Project Page](https://img.shields.io/badge/Project_Page-Interactive_Results_%26_Talk-0F5C6E?style=for-the-badge)](https://gayenmanish07.github.io/GraDeCAR/)
 [![Paper PDF](https://img.shields.io/badge/WACVW_2026-CVF_Open_Access_PDF-161922?style=for-the-badge)](https://openaccess.thecvf.com/content/WACV2026W/P2P/papers/Gayen_GraDeCAR-_Gradual_Denoising_by_Contrastive_Agreement-based_Relabeling_for_Tackling_Label_WACVW_2026_paper.pdf)
 [![Oral Talk](https://img.shields.io/badge/YouTube-Oral_Presentation-C86D2D?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/i6tUAJTw1lI)
+[![Unit Tests](https://img.shields.io/github/actions/workflow/status/GayenManish07/GraDeCAR/tests.yml?branch=main&label=Tests&style=for-the-badge)](https://github.com/GayenManish07/GraDeCAR/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
 > [!IMPORTANT]
@@ -18,12 +19,21 @@ Official PyTorch implementation of **GraDeCAR** (*WACV Workshops 2026*, pp. 369�
 
 GraDeCAR runs in four backbone-agnostic stages:
 
-1. **Pristine Sample Identification (`identify_pristine_samples`):** Run 3-fold CV with early stopping (3 epochs/fold, EfficientNet-B5, Adam `lr=1e-4`) to obtain out-of-fold probabilities, then apply `cleanlab.filter.find_label_issues(..., return_indices_ranked_by='self_confidence')` to split training samples into confident ($\mathcal{D}_c$) and non-confident ($\mathcal{D}_{nc}$) sets.
-2. **Dual-Branch Training (`models.py`, `main.py`):** Train two independent branches on $\mathcal{D}_c$ with no shared weights:
+1. **Pristine Sample Identification (`identify_pristine_samples`):** Run 3-fold CV with early stopping (3 epochs/fold, EfficientNet-B5, Adam `lr=1e-4`) to obtain out-of-fold probabilities, then apply `cleanlab.filter.find_label_issues(..., return_indices_ranked_by='self_confidence')` to split training samples into confident ($`\mathcal{D}_c`$) and non-confident ($`\mathcal{D}_{nc}`$) sets.
+2. **Dual-Branch Training (`models.py`, `main.py`):** Train two independent branches on $`\mathcal{D}_c`$ with no shared weights:
    - **CNN branch:** Discriminative classifier trained with Cross-Entropy loss.
-   - **Contrastive branch:** Backbone encoder + linear head trained with Mixup ($\alpha = 0.25$) using $(1 - \lambda_{\text{CE}})\mathcal{L}_{\text{SupCon}} + \lambda_{\text{CE}}\mathcal{L}_{\text{CE}}$ ($\lambda_{\text{CE}} = 0.5$, $\tau = 0.07$).
-3. **Iterative Relabeling, Annealing & Retraining:** Over 10 rounds, evaluate both branches on $\mathcal{D}_{nc}$. Samples where both branches agree on the top class and mean softmax confidence exceeds `0.90` are relabeled and moved into $\mathcal{D}_c$. Training epochs decay linearly by 10% per round (`30 → 3` for APTOS; `50 → 5` for HAM10000). After Round 10, weights are reset and both branches are retrained from scratch on the final expanded $\mathcal{D}_c$.
-4. **Late-Fusion Inference:** Average softmax outputs $p_{\text{final}} = \frac{1}{2}(p_{\text{CNN}} + p_{\text{CL}})$ and take `argmax`.
+   - **Contrastive branch:** Backbone encoder + linear head trained with Mixup ($`\alpha = 0.25`$) using the joint loss ($`\lambda_{\text{CE}} = 0.5`$, $`\tau = 0.07`$):
+
+     ```math
+     \mathcal{L}_{\text{CL}} = (1 - \lambda_{\text{CE}})\,\mathcal{L}_{\text{SupCon}} + \lambda_{\text{CE}}\,\mathcal{L}_{\text{CE}}
+     ```
+
+3. **Iterative Relabeling, Annealing & Retraining:** Over 10 rounds, evaluate both branches on $`\mathcal{D}_{nc}`$. Samples where both branches agree on the top class and mean softmax confidence exceeds `0.90` are relabeled and moved into $`\mathcal{D}_c`$. Training epochs decay linearly by 10% per round (`30 → 3` for APTOS; `50 → 5` for HAM10000). After Round 10, weights are reset and both branches are retrained from scratch on the final expanded $`\mathcal{D}_c`$.
+4. **Late-Fusion Inference:** Average softmax outputs from both branches and take `argmax`:
+
+   ```math
+   p_{\text{final}} = \frac{1}{2}\left(p_{\text{CNN}} + p_{\text{CL}}\right)
+   ```
 
 ## Repository Layout
 
@@ -51,14 +61,14 @@ pip install -r requirements.txt
 
 ## Dataset Format
 
-`loader.py` auto-detects both flat (`images/`) and split (`train/`, `val/`, `test/`) folder layouts, common column names (`id_code,diagnosis` for [APTOS 2019](https://www.kaggle.com/competitions/aptos2019-blindness-detection), `image_id,dx` for [HAM10000](https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000), or any 2-column CSV via `--image_col`/`--label_col`), string class names, and missing image extensions:
+`loader.py` auto-detects flat (`images/`), split (`train/`, `val/`, `test/`), and Kaggle HAM10000 dual-part (`HAM10000_images_part_1/` + `HAM10000_images_part_2/`) folder layouts, common column names (`id_code,diagnosis` for [APTOS 2019](https://www.kaggle.com/competitions/aptos2019-blindness-detection), `image_id,dx` for [HAM10000](https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000), or any 2-column CSV via `--image_col`/`--label_col`), string class names, and missing image extensions:
 
 ```text
 /path/to/dataset/
 ├── train.csv
 ├── val.csv          # optional (pass via --val_csv)
 ├── test.csv
-└── images/          # or separate train/, val/, and test/ folders
+└── images/          # or train/val/test/, or HAM10000_images_part_1/ + HAM10000_images_part_2/
 ```
 
 ### Preparing Stratified Splits (APTOS 2019 & HAM10000)

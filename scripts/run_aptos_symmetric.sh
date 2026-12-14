@@ -6,10 +6,16 @@ DATA_DIR="${DATA_DIR:-/path/to/aptos_2019}"
 OUTPUT_ROOT="${OUTPUT_ROOT:-./outputs/aptos_symmetric}"
 mkdir -p "${OUTPUT_ROOT}"
 
+VAL_ARGS=()
+if [[ -f "${DATA_DIR}/val.csv" ]]; then
+    VAL_ARGS=(--val_csv "${DATA_DIR}/val.csv")
+fi
+
 for RATE in 0.1 0.2 0.3 0.4 0.5; do
     echo "=== Running APTOS 2019 | Symmetric Noise Rate = ${RATE} ==="
     python main.py \
         --data_dir "${DATA_DIR}" \
+        ${VAL_ARGS[@]+"${VAL_ARGS[@]}"} \
         --num_classes 5 \
         --noise_type symmetric \
         --noise_rate "${RATE}" \

@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "**.py"
+      - "scripts/**"
       - "requirements.txt"
       - ".github/workflows/tests.yml"
   pull_request:
@@ -22,13 +23,17 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install lightweight test dependencies
+      - name: Install CPU PyTorch and test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install numpy pandas Pillow matplotlib
+          pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          pip install numpy pandas Pillow matplotlib scikit-learn tqdm cleanlab
 
       - name: Syntax check all Python modules
         run: python -m py_compile main.py models.py loader.py noise.py predict.py plot_logs.py scripts/prepare_splits.py tests/test_loader_and_utils.py
+
+      - name: Syntax check shell scripts
+        run: bash -n scripts/*.sh
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v

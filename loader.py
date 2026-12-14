@@ -7,7 +7,7 @@ and flat-folder (`root/images`) layouts.
 
 import csv
 import os
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import pandas as pd
@@ -32,20 +32,32 @@ DEFAULT_COL_PAIRS = (
 )
 
 
-def resolve_images_dir(root: str, split: str, images_dir: Optional[str] = None) -> str:
-    """Resolve the image directory from explicit path, split subfolder, or flat images/."""
-    if images_dir is not None:
-        return os.path.expanduser(images_dir)
+HAM10000_PART_DIRS = ("HAM10000_images_part_1", "HAM10000_images_part_2")
 
-    candidates = [
-        os.path.join(root, split),
-        os.path.join(root, "images"),
-        root,
+
+def resolve_images_dirs(root: str, split: str, images_dir: Optional[str] = None) -> List[str]:
+    """Resolve one or more image directories (split subfolder, flat images/, or HAM10000 parts)."""
+    if images_dir is not None:
+        return [os.path.expanduser(images_dir)]
+
+    for candidate in (os.path.join(root, split), os.path.join(root, "images")):
+        if os.path.isdir(candidate):
+            return [candidate]
+
+    ham_parts = [
+        os.path.join(root, d) for d in HAM10000_PART_DIRS if os.path.isdir(os.path.join(root, d))
     ]
-    for path in candidates:
-        if os.path.isdir(path):
-            return path
-    return os.path.join(root, split)
+    if ham_parts:
+        return ham_parts
+
+    if os.path.isdir(root):
+        return [root]
+    return [os.path.join(root, split)]
+
+
+def resolve_images_dir(root: str, split: str, images_dir: Optional[str] = None) -> str:
+    """Resolve the primary image directory from explicit path, split subfolder, or flat images/."""
+    return resolve_images_dirs(root, split, images_dir=images_dir)[0]
 
 
 def resolve_csv_columns(
@@ -95,19 +107,27 @@ def resolve_csv_columns(
     return resolved_img, resolved_lbl
 
 
-def resolve_image_path(data_dir: str, raw_name: str) -> Optional[str]:
-    """Find an image file in data_dir, trying common extensions if none is present."""
+def resolve_image_path(
+    data_dir: Union[str, Sequence[str]], raw_name: str
+) -> Optional[str]:
+    """Find an image file across one or more directories, trying common extensions if omitted."""
+    search_dirs = [data_dir] if isinstance(data_dir, str) else list(data_dir)
     name = str(raw_name).strip()
-    direct_path = os.path.join(data_dir, name)
-    if os.path.isfile(direct_path):
-        return direct_path
-
     _, ext = os.path.splitext(name)
-    if ext.lower() not in SUPPORTED_EXTENSIONS:
-        for cand_ext in SUPPORTED_EXTENSIONS + tuple(e.upper() for e in SUPPORTED_EXTENSIONS):
-            cand_path = os.path.join(data_dir, name + cand_ext)
-            if os.path.isfile(cand_path):
-                return cand_path
+    try_exts = ext.lower() not in SUPPORTED_EXTENSIONS
+
+    for directory in search_dirs:
+        direct_path = os.path.join(directory, name)
+        if os.path.isfile(direct_path):
+            return direct_path
+
+        if try_exts:
+            for cand_ext in SUPPORTED_EXTENSIONS + tuple(
+                e.upper() for e in SUPPORTED_EXTENSIONS
+            ):
+                cand_path = os.path.join(directory, name + cand_ext)
+                if os.path.isfile(cand_path):
+                    return cand_path
 
     return None
 
@@ -148,7 +168,8 @@ class MedicalImageDataset(Dataset):
         self.noise_rate = float(noise_rate)
         self.random_state = int(random_state)
         self.has_labels = has_labels
-        self.data_dir = resolve_images_dir(self.root, self.split, images_dir=images_dir)
+        self.data_dirs = resolve_images_dirs(self.root, self.split, images_dir=images_dir)
+        self.data_dir = self.data_dirs[0]
 
         if not os.path.isfile(self.csv_file):
             raise FileNotFoundError(
@@ -163,8 +184,9 @@ class MedicalImageDataset(Dataset):
         )
 
         if len(self.images) == 0:
+            searched = ", ".join(f"'{d}'" for d in self.data_dirs)
             raise FileNotFoundError(
-                f"No images found in '{self.data_dir}' matching entries in '{self.csv_file}'. "
+                f"No images found in {searched} matching entries in '{self.csv_file}'. "
                 "Check your --data_dir / --images_dir layout."
             )
 
@@ -236,7 +258,7 @@ class MedicalImageDataset(Dataset):
 
         for _, row in df.iterrows():
             raw_name = row[resolved_img_col]
-            img_path = resolve_image_path(self.data_dir, raw_name)
+            img_path = resolve_image_path(self.data_dirs, raw_name)
             if img_path is None:
                 missing_count += 1
                 continue
@@ -259,9 +281,10 @@ class MedicalImageDataset(Dataset):
                 labels.append(-1)
 
         if missing_count > 0:
+            searched = ", ".join(f"'{d}'" for d in self.data_dirs)
             print(
                 f"Warning: {missing_count} image(s) listed in '{self.csv_file}' "
-                f"were not found in '{self.data_dir}' and were skipped."
+                f"were not found in {searched} and were skipped."
             )
 
         return images, labels, image_names, active_label_map
@@ -359,4 +382,5 @@ __all__ = [
     "resolve_csv_columns",
     "resolve_image_path",
     "resolve_images_dir",
+    "resolve_images_dirs",
 ]
