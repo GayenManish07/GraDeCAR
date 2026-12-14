@@ -1,4 +1,5 @@
-import { Github } from 'lucide-react';
+import { FileText, Github } from 'lucide-react';
+import { PAPER_PDF_URL } from '../data/paperData';
 
 const navLinks = [
   { href: '#presentation', label: 'Oral Talk' },
@@ -40,15 +41,26 @@ export function Header() {
           ))}
         </nav>
 
-        <a
-          href="https://github.com/GayenManish07/GraDeCAR"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 text-sm font-medium bg-[var(--color-ink)] text-[var(--color-paper)] px-4 py-2 rounded-full hover:bg-[var(--color-teal)] transition-colors"
-        >
-          <Github className="w-4 h-4" />
-          <span>Code</span>
-        </a>
+        <div className="flex items-center gap-2">
+          <a
+            href={PAPER_PDF_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink)] px-3.5 py-2 rounded-full hover:border-[var(--color-teal)] hover:text-[var(--color-teal-dark)] transition-colors"
+          >
+            <FileText className="w-4 h-4" />
+            <span>Paper</span>
+          </a>
+          <a
+            href="https://github.com/GayenManish07/GraDeCAR"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 text-sm font-medium bg-[var(--color-ink)] text-[var(--color-paper)] px-4 py-2 rounded-full hover:bg-[var(--color-teal)] transition-colors"
+          >
+            <Github className="w-4 h-4" />
+            <span>Code</span>
+          </a>
+        </div>
       </div>
     </header>
   );

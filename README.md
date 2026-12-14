@@ -1,12 +1,12 @@
 # GraDeCAR: Gradual Denoising by Contrastive Agreement-based Relabeling
 
-[![Project Page](https://img.shields.io/badge/Project_Page-Interactive_Results_&_Talk-0F5C6E?style=for-the-badge)](https://gayenmanish07.github.io/GraDeCAR/)
-[![Oral Talk](https://img.shields.io/badge/YouTube-WACVW_2026_Oral_Talk-C86D2D?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/i6tUAJTw1lI)
-[![WACVW 2026](https://img.shields.io/badge/WACVW-2026-161922?style=for-the-badge)](https://openaccess.thecvf.com/)
+[![Project Page](https://img.shields.io/badge/Project_Page-Interactive_Results_%26_Talk-0F5C6E?style=for-the-badge)](https://gayenmanish07.github.io/GraDeCAR/)
+[![Paper PDF](https://img.shields.io/badge/WACVW_2026-CVF_Open_Access_PDF-161922?style=for-the-badge)](https://openaccess.thecvf.com/content/WACV2026W/P2P/papers/Gayen_GraDeCAR-_Gradual_Denoising_by_Contrastive_Agreement-based_Relabeling_for_Tackling_Label_WACVW_2026_paper.pdf)
+[![Oral Talk](https://img.shields.io/badge/YouTube-Oral_Presentation-C86D2D?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/i6tUAJTw1lI)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
 > [!IMPORTANT]
-> **Arriving from the paper?** Visit the **[GraDeCAR Project Page →](https://gayenmanish07.github.io/GraDeCAR/)** for the **WACVW 2026 Oral Presentation video**, interactive benchmark charts (APTOS 2019 & HAM10000), noise-matrix visualizer, and ablation explorer.
+> **Arriving from the paper?** Visit the **[GraDeCAR Project Page →](https://gayenmanish07.github.io/GraDeCAR/)** for the **WACVW 2026 Oral Presentation**, interactive benchmark charts (APTOS 2019 & HAM10000), noise-matrix visualizer, and ablation explorer — or read the **[CVF Open Access Paper (PDF)](https://openaccess.thecvf.com/content/WACV2026W/P2P/papers/Gayen_GraDeCAR-_Gradual_Denoising_by_Contrastive_Agreement-based_Relabeling_for_Tackling_Label_WACVW_2026_paper.pdf)**.
 
 Official PyTorch implementation of **GraDeCAR** (*WACV Workshops 2026*, pp. 369–378) for robust medical image classification under severe label noise and class imbalance.
 
@@ -34,7 +34,7 @@ GraDeCAR runs in four backbone-agnostic stages:
 ├── noise.py               # Symmetric, structured (ordinal), and pairflip label corruption
 ├── predict.py             # Standalone late-fusion inference from saved checkpoints
 ├── plot_logs.py           # Plot loss curves & confident-pool growth from training logs
-├── scripts/               # Sweep & ablation shell scripts (APTOS, HAM10000, Table 5)
+├── scripts/               # Dataset split utility, noise sweeps & Table 5 ablation scripts
 ├── tests/                 # Unit tests for noise injection, loader, and log parsing
 └── gradecar-website/      # GitHub Pages project website
 ```
@@ -56,8 +56,23 @@ pip install -r requirements.txt
 ```text
 /path/to/dataset/
 ├── train.csv
+├── val.csv          # optional (pass via --val_csv)
 ├── test.csv
-└── images/          # or separate train/ and test/ folders
+└── images/          # or separate train/, val/, and test/ folders
+```
+
+### Preparing Stratified Splits (APTOS 2019 & HAM10000)
+
+Kaggle provides APTOS 2019 (`3,662` labeled images) and HAM10000 (`10,015` labeled images) as single CSV files. Use `scripts/prepare_splits.py` to generate stratified splits matching the paper:
+
+```bash
+# APTOS 2019: 80% / 10% / 10% stratified (2,929 train / 367 val / 366 test)
+python scripts/prepare_splits.py --input_csv /path/to/aptos_raw/train.csv \
+    --output_dir /path/to/aptos_2019 --train_ratio 0.8 --val_ratio 0.1 --test_ratio 0.1 --seed 7
+
+# HAM10000: 80% / 20% stratified (8,012 train / 2,003 test)
+python scripts/prepare_splits.py --input_csv /path/to/ham10000_raw/HAM10000_metadata.csv \
+    --output_dir /path/to/ham10000 --train_ratio 0.8 --val_ratio 0.0 --test_ratio 0.2 --seed 7
 ```
 
 ## Usage
@@ -134,7 +149,7 @@ python -m unittest discover -s tests -v
 
 | Flag | Default | Notes |
 | :--- | :--- | :--- |
-| `--data_dir`, `--output_dir` | `/path/to/dataset`, `./outputs` | Input dataset root and output folder (CSVs, caches, checkpoints) |
+| `--data_dir`, `--val_csv`, `--output_dir` | `/path/to/dataset`, `None`, `./outputs` | Input dataset root, optional validation CSV, and output folder |
 | `--noise_type`, `--noise_rate` | `structured`, `0.3` | `none`, `symmetric`, `structured`, or `pairflip` |
 | `--cleanlab_backbone`, `--contrastive_backbone`, `--cnn_backbone` | `efficientnet_b5`, `efficientnet_b5`, `resnet152` | Any of `efficientnet_b5`, `efficientnet_b7`, `resnet152`, `resnet50`, `convnext_tiny` |
 | `--n_epochs`, `--contrastive_rounds`, `--batch_size`, `--lr` | `30`, `10`, `32`, `1e-4` | Core training schedule (`--n_epochs 50` for HAM10000) |
@@ -146,7 +161,7 @@ python -m unittest discover -s tests -v
 ```bibtex
 @InProceedings{Gayen_2026_WACVW,
     author    = {Gayen, Manish and Das, Samiran and Bhattacharya, Shubhobrata},
-    title     = {GraDeCAR- Gradual Denoising by Contrastive Agreement-based Relabeling for Tackling Label Noise in Medical Imaging},
+    title     = {{GraDeCAR}- Gradual Denoising by Contrastive Agreement-based Relabeling for Tackling Label Noise in Medical Imaging},
     booktitle = {Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision (WACV) Workshops},
     month     = {March},
     year      = {2026},

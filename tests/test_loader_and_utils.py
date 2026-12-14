@@ -20,6 +20,7 @@ from noise import (  # noqa: E402
     noisify_symmetric,
 )
 from plot_logs import parse_training_log  # noqa: E402
+from scripts.prepare_splits import create_splits, stratified_split_indices  # noqa: E402
 
 
 class TestNoiseInjection(unittest.TestCase):
@@ -92,6 +93,48 @@ class TestLogParser(unittest.TestCase):
             self.assertEqual(pcts, [73.4, 78.5])
         finally:
             os.remove(tmp_path)
+
+
+class TestPrepareSplits(unittest.TestCase):
+    def test_aptos_80_10_10_exact_stratified_counts(self):
+        # Table 1 class distribution: total = 3,662 -> 2,929 train / 367 val / 366 test
+        labels = [0] * 1805 + [1] * 370 + [2] * 999 + [3] * 193 + [4] * 295
+        tr, va, te = stratified_split_indices(labels, 0.8, 0.1, 0.1, seed=7)
+        self.assertEqual(len(tr), 2929)
+        self.assertEqual(len(va), 367)
+        self.assertEqual(len(te), 366)
+        self.assertEqual(len(set(tr) | set(va) | set(te)), 3662)
+
+    def test_ham10000_80_20_exact_stratified_counts(self):
+        # Table 1 class distribution: total = 10,015 -> 8,012 train / 0 val / 2,003 test
+        labels = (
+            ["nv"] * 6705
+            + ["mel"] * 1113
+            + ["bkl"] * 1099
+            + ["bcc"] * 514
+            + ["akiec"] * 327
+            + ["vasc"] * 142
+            + ["df"] * 115
+        )
+        tr, va, te = stratified_split_indices(labels, 0.8, 0.0, 0.2, seed=7)
+        self.assertEqual(len(tr), 8012)
+        self.assertEqual(len(va), 0)
+        self.assertEqual(len(te), 2003)
+        self.assertEqual(len(set(tr) | set(te)), 10015)
+
+    def test_create_splits_writes_csvs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raw_csv = os.path.join(tmp, "raw.csv")
+            with open(raw_csv, "w") as f:
+                f.write("id_code,diagnosis\n")
+                for i in range(50):
+                    f.write(f"img_{i},{i % 5}\n")
+            out_dir = os.path.join(tmp, "split")
+            counts = create_splits(raw_csv, out_dir, train_ratio=0.8, val_ratio=0.1, test_ratio=0.1, seed=7)
+            self.assertEqual(counts, {"train": 40, "val": 5, "test": 5})
+            self.assertTrue(os.path.isfile(os.path.join(out_dir, "train.csv")))
+            self.assertTrue(os.path.isfile(os.path.join(out_dir, "val.csv")))
+            self.assertTrue(os.path.isfile(os.path.join(out_dir, "test.csv")))
 
 
 class TestTorchDependentComponents(unittest.TestCase):

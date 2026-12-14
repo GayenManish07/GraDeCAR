@@ -177,6 +177,14 @@ export function Abstract() {
                   <span className="px-2.5 py-1 rounded-md bg-[var(--color-amber-soft)] border border-[var(--color-amber)]/30 text-[var(--color-amber)]">
                     Max/Min ratio: <strong>{imbalanceRatio}:1</strong>
                   </span>
+                  <span className="px-2.5 py-1 rounded-md bg-[var(--color-teal-soft)] border border-[var(--color-teal)]/30 text-[var(--color-teal-dark)]">
+                    Split:{' '}
+                    <strong>
+                      {selectedDataset === 'aptos'
+                        ? '80/10/10 (2,929 / 367 / 366)'
+                        : '80/20 (8,012 / 2,003)'}
+                    </strong>
+                  </span>
                 </div>
 
                 <div className="space-y-3">

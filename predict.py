@@ -88,7 +88,7 @@ def main(args: argparse.Namespace) -> None:
     device = torch.device(
         args.device if (args.device == "cuda" and torch.cuda.is_available()) else "cpu"
     )
-    ckpt = torch.load(args.checkpoint, map_location=device)
+    ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
     train_cfg = SimpleNamespace(**ckpt["args"])
     train_cfg.no_pretrained = True  # weights come from checkpoint
 

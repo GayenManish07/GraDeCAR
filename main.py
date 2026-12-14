@@ -61,7 +61,10 @@ def compute_epoch_schedule(
 
 
 def build_transforms(image_size: int = 224) -> transforms.Compose:
-    """Build standard resize + normalization transform pipeline."""
+    """Build standard resize + normalization transform pipeline.
+
+    Uses the exact channel normalization constants from the published experiments.
+    """
     return transforms.Compose(
         [
             transforms.Resize((image_size, image_size)),
@@ -88,6 +91,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         type=str,
         default=None,
         help="Path to training CSV (defaults to <data_dir>/train.csv).",
+    )
+    parser.add_argument(
+        "--val_csv",
+        type=str,
+        default=None,
+        help="Optional validation CSV for per-round monitoring (if provided, test_csv is used only for final evaluation).",
     )
     parser.add_argument(
         "--test_csv",
@@ -587,6 +596,7 @@ def identify_pristine_samples(
             train_subset,
             batch_size=cleanlab_bs,
             shuffle=True,
+            drop_last=len(train_subset) > cleanlab_bs,
             num_workers=args.num_workers,
         )
         val_loader = DataLoader(
@@ -742,6 +752,21 @@ def main(args: argparse.Namespace) -> Dict[str, float]:
         nb_classes=args.num_classes,
     )
 
+    val_dataset: Optional[MedicalImageDataset] = None
+    if args.val_csv is not None:
+        val_dataset = MedicalImageDataset(
+            root=args.data_dir,
+            csv_file=args.val_csv,
+            train=False,
+            val=True,
+            images_dir=args.images_dir,
+            image_col=args.image_col,
+            label_col=args.label_col,
+            label_map=train_dataset.label_map,
+            transform=transform,
+            nb_classes=args.num_classes,
+        )
+
     log_csv_path = os.path.join(
         args.output_dir, f"confidence_logs_{args.noise_type}_{args.noise_rate}.csv"
     )
@@ -788,6 +813,7 @@ def main(args: argparse.Namespace) -> Dict[str, float]:
         confident_subset,
         batch_size=args.batch_size,
         shuffle=True,
+        drop_last=len(confident_subset) > args.batch_size,
         num_workers=args.num_workers,
     )
     test_loader = DataLoader(
@@ -796,6 +822,17 @@ def main(args: argparse.Namespace) -> Dict[str, float]:
         shuffle=False,
         num_workers=args.num_workers,
     )
+    eval_loader = (
+        DataLoader(
+            val_dataset,
+            batch_size=args.batch_size,
+            shuffle=False,
+            num_workers=args.num_workers,
+        )
+        if val_dataset is not None
+        else test_loader
+    )
+    eval_split_name = "Val" if val_dataset is not None else "Test"
 
     # Stage 2 & 3: Iterative Dual-Model Training, Relabeling & Annealing
     model1, model2, opt1, opt2 = build_branch_models(args, device)
@@ -877,6 +914,7 @@ def main(args: argparse.Namespace) -> Dict[str, float]:
             confident_subset,
             batch_size=args.batch_size,
             shuffle=True,
+            drop_last=len(confident_subset) > args.batch_size,
             num_workers=args.num_workers,
         )
         print(
@@ -884,16 +922,16 @@ def main(args: argparse.Namespace) -> Dict[str, float]:
             f"({100.0 * len(confident_set) / len(train_dataset):.1f}%)"
         )
 
-        # Round-level validation on test split
+        # Round-level monitoring (uses val_loader when --val_csv is provided, else test_loader)
         if model1 is not None:
-            p1, targets = predict_probabilities(model1, test_loader, device)
+            p1, targets = predict_probabilities(model1, eval_loader, device)
             m1 = compute_metrics(targets, np.argmax(p1, axis=1), compute_qwk=compute_qwk)
-            print(format_metrics(f"Round {round_num} - Branch 1", m1))
+            print(format_metrics(f"Round {round_num} ({eval_split_name}) - Branch 1", m1))
 
         if model2 is not None:
-            p2, targets = predict_probabilities(model2, test_loader, device)
+            p2, targets = predict_probabilities(model2, eval_loader, device)
             m2 = compute_metrics(targets, np.argmax(p2, axis=1), compute_qwk=compute_qwk)
-            print(format_metrics(f"Round {round_num} - Branch 2", m2))
+            print(format_metrics(f"Round {round_num} ({eval_split_name}) - Branch 2", m2))
 
     # Final From-Scratch Retraining on the largest available confident dataset (Paper Sec. 3.3)
     if not args.no_retraining:

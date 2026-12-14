@@ -1,6 +1,6 @@
 import { motion } from 'motion/react';
-import { ArrowDownRight, BarChart3, BookOpen, Github, PlayCircle, Quote } from 'lucide-react';
-import { AUTHORS } from '../data/paperData';
+import { ArrowDownRight, BarChart3, FileText, Github, PlayCircle, Quote } from 'lucide-react';
+import { AUTHORS, PAPER_PDF_URL } from '../data/paperData';
 
 const headlineStats = [
   {
@@ -81,6 +81,15 @@ export function Hero() {
           {/* Primary Actions */}
           <div className="flex flex-wrap items-center justify-center gap-3 mb-14">
             <a
+              href={PAPER_PDF_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--color-teal)] text-white text-sm font-medium hover:bg-[var(--color-teal-dark)] transition-colors"
+            >
+              <FileText className="w-4 h-4" />
+              Read Paper (PDF)
+            </a>
+            <a
               href="#presentation"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--color-amber)] text-white text-sm font-medium hover:opacity-90 transition-opacity"
             >
@@ -98,17 +107,10 @@ export function Hero() {
             </a>
             <a
               href="#benchmarks"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--color-teal)] text-white text-sm font-medium hover:bg-[var(--color-teal-dark)] transition-colors"
-            >
-              <BarChart3 className="w-4 h-4" />
-              Interactive Benchmarks
-            </a>
-            <a
-              href="#methodology"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--color-surface)] text-[var(--color-ink)] border border-[var(--color-border)] text-sm font-medium hover:border-[var(--color-teal)] transition-colors"
             >
-              <BookOpen className="w-4 h-4" />
-              4-Stage Method
+              <BarChart3 className="w-4 h-4" />
+              Benchmarks
             </a>
             <a
               href="#cite"

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Check, Copy, Terminal } from 'lucide-react';
-import { BIBTEX_STRING } from '../data/paperData';
+import { Check, Copy, ExternalLink, Terminal } from 'lucide-react';
+import { BIBTEX_STRING, PAPER_PDF_URL } from '../data/paperData';
 
 const QUICKSTART_CMD = `git clone https://github.com/GayenManish07/GraDeCAR.git
 cd GraDeCAR && pip install -r requirements.txt
@@ -89,9 +89,18 @@ export function Citation() {
                 <code>{BIBTEX_STRING}</code>
               </pre>
             </div>
-            <p className="text-xs text-[var(--color-ink-soft)] mt-4 leading-relaxed">
-              Published in the Open Access Proceedings of the IEEE/CVF Winter Conference on
-              Applications of Computer Vision (WACV) Workshops, March 2026, pp. 369–378.
+            <p className="text-xs text-[var(--color-ink-soft)] mt-4 leading-relaxed flex flex-wrap items-center justify-between gap-2">
+              <span>
+                IEEE/CVF WACV Workshops, March 2026, pp. 369–378.
+              </span>
+              <a
+                href={PAPER_PDF_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-mono font-medium text-[var(--color-teal)] hover:underline"
+              >
+                CVF Open Access PDF <ExternalLink className="w-3 h-3" />
+              </a>
             </p>
           </div>
         </div>

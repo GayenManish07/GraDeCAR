@@ -226,6 +226,7 @@ export const ABLATION_RESULTS: AblationEntry[] = [
 ];
 
 export const EXPERIMENTAL_SPECS = [
+  { label: 'Dataset Splits', value: 'APTOS 2019: 80/10/10 stratified (2,929 / 367 / 366) · HAM10000: 80/20 (8,012 / 2,003)' },
   { label: 'Initialization Backbone', value: 'EfficientNet-B5 (ImageNet, 3-fold CV, 3 epochs/fold)' },
   { label: 'Dual Ensemble Backbones', value: 'EfficientNet-B5 & ResNet-152 (no shared weights; backbone-agnostic)' },
   { label: 'Optimization', value: 'Adam, learning rate 1e-4, batch size 32' },
@@ -235,13 +236,16 @@ export const EXPERIMENTAL_SPECS = [
   { label: 'Reproducibility & Hardware', value: 'Fixed seed = 7, NVIDIA H100 (94 GB VRAM)' },
 ];
 
+export const PAPER_PDF_URL =
+  'https://openaccess.thecvf.com/content/WACV2026W/P2P/papers/Gayen_GraDeCAR-_Gradual_Denoising_by_Contrastive_Agreement-based_Relabeling_for_Tackling_Label_WACVW_2026_paper.pdf';
+
 export const YOUTUBE_VIDEO_ID = 'i6tUAJTw1lI';
 export const YOUTUBE_WATCH_URL = `https://youtu.be/${YOUTUBE_VIDEO_ID}`;
 export const YOUTUBE_EMBED_URL = `https://www.youtube-nocookie.com/embed/${YOUTUBE_VIDEO_ID}?rel=0`;
 
 export const BIBTEX_STRING = `@InProceedings{Gayen_2026_WACVW,
     author    = {Gayen, Manish and Das, Samiran and Bhattacharya, Shubhobrata},
-    title     = {GraDeCAR- Gradual Denoising by Contrastive Agreement-based Relabeling for Tackling Label Noise in Medical Imaging},
+    title     = {{GraDeCAR}- Gradual Denoising by Contrastive Agreement-based Relabeling for Tackling Label Noise in Medical Imaging},
     booktitle = {Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision (WACV) Workshops},
     month     = {March},
     year      = {2026},
