@@ -1,79 +1,175 @@
 import { motion } from 'motion/react';
-import { FileText, Github } from 'lucide-react';
+import { ArrowDownRight, BarChart3, BookOpen, Github, Quote } from 'lucide-react';
+import { AUTHORS } from '../data/paperData';
+
+const headlineStats = [
+  {
+    metric: '0.5548',
+    label: 'Peak Macro-F1 (APTOS 2019)',
+    detail: '20% structured noise vs. 0.4320 CleanLab',
+  },
+  {
+    metric: '0.6769',
+    label: 'Peak Macro-F1 (HAM10000)',
+    detail: '10% symmetric noise vs. 0.6223 CleanLab',
+  },
+  {
+    metric: '+5% avg',
+    label: 'Macro-F1 Improvement',
+    detail: 'Up to +8–10 pts under medium-to-high noise',
+  },
+  {
+    metric: '10%–50%',
+    label: 'Tested Label Corruption',
+    detail: 'Both ordinal structured & uniform symmetric noise',
+  },
+];
 
 export function Hero() {
   return (
-    <section className="pt-24 pb-16 md:pt-32 md:pb-24 px-4 overflow-hidden relative">
-      {/* Background decorative elements */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-blue-50 rounded-full blur-3xl -z-10 opacity-50" />
-      
-      <div className="container mx-auto max-w-5xl text-center">
+    <section className="pt-14 pb-16 md:pt-20 md:pb-24 px-4 sm:px-6 border-b border-[var(--color-border)] bg-[var(--color-paper)]">
+      <div className="container mx-auto max-w-5xl">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
+          transition={{ duration: 0.45 }}
+          className="text-center"
         >
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-sm font-medium mb-6 border border-blue-100">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
-            </span>
-            Medical Image Classification
+          <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] text-xs font-mono tracking-wide text-[var(--color-teal-dark)] mb-7">
+            <span>IEEE/CVF WACV Workshops (WACVW) 2026</span>
+            <span className="text-[var(--color-border)]">•</span>
+            <span className="text-[var(--color-ink-soft)]">pp. 369–378</span>
           </div>
-          <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-[var(--color-ink)] mb-6 leading-[1.1]">
-            Gradual Denoising by <br className="hidden md:block" />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">
+
+          <h1 className="font-serif text-3xl sm:text-5xl lg:text-[3.45rem] font-semibold tracking-tight text-[var(--color-ink)] leading-[1.12] max-w-4xl mx-auto mb-6">
+            GraDeCAR: Gradual Denoising by{' '}
+            <span className="text-[var(--color-teal)]">
               Contrastive Agreement-based Relabeling
-            </span>
+            </span>{' '}
+            for Tackling Label Noise in Medical Imaging
           </h1>
-          <p className="text-xl md:text-2xl text-[var(--color-ink)]/70 max-w-3xl mx-auto mb-10 font-light">
-            Tackling Label Noise in Medical Imaging through progressive cleaning, mixup augmentation, and dual-model agreement.
+
+          <p className="text-base sm:text-lg text-[var(--color-ink-soft)] max-w-3xl mx-auto mb-9 leading-relaxed">
+            A progressive, backbone-agnostic denoising framework combining early-stopping CleanLab
+            filtering, dual complementary learners with Mixup regularization, conservative agreement
+            relabeling, linear epoch annealing, and from-scratch retraining.
           </p>
+
+          {/* Authors */}
+          <div className="grid sm:grid-cols-3 gap-4 max-w-3xl mx-auto mb-9">
+            {AUTHORS.map((author) => (
+              <div
+                key={author.name}
+                className="px-4 py-3 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)]"
+              >
+                <div className="font-semibold text-[var(--color-ink)] text-sm sm:text-base">
+                  {author.name}
+                </div>
+                <div className="text-xs text-[var(--color-ink-soft)] mt-0.5">
+                  {author.affiliation}
+                </div>
+                <a
+                  href={`mailto:${author.email}`}
+                  className="inline-block font-mono text-[11px] text-[var(--color-teal)] hover:underline mt-1"
+                >
+                  {author.email}
+                </a>
+              </div>
+            ))}
+          </div>
+
+          {/* Primary Actions */}
+          <div className="flex flex-wrap items-center justify-center gap-3 mb-14">
+            <a
+              href="https://github.com/GayenManish07/GraDeCAR"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--color-ink)] text-[var(--color-paper)] text-sm font-medium hover:bg-[var(--color-teal)] transition-colors"
+            >
+              <Github className="w-4 h-4" />
+              GitHub Repository
+            </a>
+            <a
+              href="#benchmarks"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--color-teal)] text-white text-sm font-medium hover:bg-[var(--color-teal-dark)] transition-colors"
+            >
+              <BarChart3 className="w-4 h-4" />
+              Interactive Benchmarks
+            </a>
+            <a
+              href="#methodology"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--color-surface)] text-[var(--color-ink)] border border-[var(--color-border)] text-sm font-medium hover:border-[var(--color-teal)] transition-colors"
+            >
+              <BookOpen className="w-4 h-4" />
+              4-Stage Method
+            </a>
+            <a
+              href="#cite"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--color-surface)] text-[var(--color-ink)] border border-[var(--color-border)] text-sm font-medium hover:border-[var(--color-teal)] transition-colors"
+            >
+              <Quote className="w-4 h-4" />
+              BibTeX
+            </a>
+          </div>
         </motion.div>
 
+        {/* Quantitative Summary Strip */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.1 }}
-          className="flex flex-wrap justify-center gap-8 mb-12"
+          transition={{ duration: 0.45, delay: 0.1 }}
+          className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-12"
         >
-          <div className="flex flex-col items-center">
-            <span className="font-semibold text-lg">Manish Gayen</span>
-            <span className="text-sm text-[var(--color-ink)]/60">IISER Bhopal, India</span>
-          </div>
-          <div className="flex flex-col items-center">
-            <span className="font-semibold text-lg">Samiran Das</span>
-            <span className="text-sm text-[var(--color-ink)]/60">IISER Bhopal, India</span>
-          </div>
-          <div className="flex flex-col items-center">
-            <span className="font-semibold text-lg">Shubhobrata Bhattacharya</span>
-            <span className="text-sm text-[var(--color-ink)]/60">IIT Kharagpur, India</span>
-          </div>
+          {headlineStats.map((item) => (
+            <div
+              key={item.label}
+              className="p-4 sm:p-5 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)]"
+            >
+              <div className="font-mono text-2xl sm:text-3xl font-semibold text-[var(--color-teal)] tabular-nums">
+                {item.metric}
+              </div>
+              <div className="text-xs sm:text-sm font-semibold text-[var(--color-ink)] mt-1">
+                {item.label}
+              </div>
+              <div className="text-xs text-[var(--color-ink-soft)] mt-1 leading-snug">
+                {item.detail}
+              </div>
+            </div>
+          ))}
         </motion.div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
+        {/* Teaser Figure 1 */}
+        <motion.figure
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.2 }}
-          className="flex flex-wrap justify-center gap-4"
+          transition={{ duration: 0.5, delay: 0.16 }}
+          className="rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] p-4 sm:p-7 shadow-xs"
         >
-          <a
-            href="https://github.com/GayenManish07/GraDeCAR"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 px-6 py-3 bg-[var(--color-ink)] text-white rounded-full font-medium hover:bg-[var(--color-ink)]/90 transition-all hover:scale-105 active:scale-95"
-          >
-            <Github className="w-5 h-5" />
-            View on GitHub
-          </a>
-          <a
-            href="#abstract"
-            className="flex items-center gap-2 px-6 py-3 bg-white text-[var(--color-ink)] border border-[var(--color-border)] rounded-full font-medium hover:bg-gray-50 transition-all hover:scale-105 active:scale-95 shadow-sm"
-          >
-            <FileText className="w-5 h-5" />
-            Read Abstract
-          </a>
-        </motion.div>
+          <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider text-[var(--color-ink-soft)] mb-4">
+            <span>Figure 1 · System Architecture</span>
+            <a
+              href="#methodology"
+              className="inline-flex items-center gap-1 text-[var(--color-teal)] hover:underline"
+            >
+              Detailed walkthrough <ArrowDownRight className="w-3.5 h-3.5" />
+            </a>
+          </div>
+          <div className="w-full bg-[var(--color-paper)] rounded-xl border border-[var(--color-border)]/70 p-4 sm:p-6 flex items-center justify-center">
+            <img
+              src="arch_final.png"
+              alt="Overall schematic of the proposed Gradual Denoising by Contrastive Agreement-based Relabeling (GraDeCAR) framework"
+              className="w-full max-h-[380px] object-contain"
+            />
+          </div>
+          <figcaption className="mt-4 text-sm text-[var(--color-ink-soft)] leading-relaxed">
+            <strong className="font-serif text-[var(--color-ink)]">Figure 1.</strong> Overall
+            schematic of <strong className="text-[var(--color-ink)]">GraDeCAR</strong>. Pristine
+            samples are isolated via early-stopping K-fold CleanLab, used to train a Mixup-augmented
+            contrastive branch alongside a discriminative CNN branch, iteratively expanded via
+            conservative dual-model agreement over 10 annealed rounds, and fused at inference by
+            averaging both softmax distributions.
+          </figcaption>
+        </motion.figure>
       </div>
     </section>
   );

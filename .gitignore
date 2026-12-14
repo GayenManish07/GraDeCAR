@@ -22,10 +22,10 @@ ENV/
 *.pdf
 
 # Outputs, logs, and generated CSVs
-outputs/
-logs/
-checkpoints/
-plots/
+/outputs/
+/logs/
+/checkpoints/
+/plots/
 *.log
 confidence_logs.csv
 confident_samples.csv
@@ -33,8 +33,8 @@ noisy_labels.csv
 predictions_*.csv
 
 # Local datasets (do not commit medical imaging data)
-data/
-datasets/
+/data/
+/datasets/
 
 # Node / Website build artifacts
 gradecar-website/node_modules/

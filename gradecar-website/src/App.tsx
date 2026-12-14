@@ -3,6 +3,8 @@ import { Hero } from './components/Hero';
 import { Abstract } from './components/Abstract';
 import { Methodology } from './components/Methodology';
 import { Results } from './components/Results';
+import { Ablations } from './components/Ablations';
+import { Citation } from './components/Citation';
 import { Footer } from './components/Footer';
 
 export default function App() {
@@ -14,6 +16,8 @@ export default function App() {
         <Abstract />
         <Methodology />
         <Results />
+        <Ablations />
+        <Citation />
       </main>
       <Footer />
     </div>

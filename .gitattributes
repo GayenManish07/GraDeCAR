@@ -1,0 +1,2 @@
+# Classify the project website as vendored so GitHub's language bar reflects the Python codebase
+gradecar-website/** linguist-vendored

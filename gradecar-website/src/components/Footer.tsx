@@ -2,26 +2,30 @@ import { Github } from 'lucide-react';
 
 export function Footer() {
   return (
-    <footer className="bg-[var(--color-muted)] py-12 border-t border-[var(--color-border)]">
-      <div className="container mx-auto px-4 text-center">
-        <h2 className="text-2xl font-serif font-bold mb-6">GraDeCAR</h2>
-        <p className="text-[var(--color-ink)]/60 max-w-2xl mx-auto mb-8">
-          Gradual Denoising by Contrastive Agreement-based Relabeling for Tackling Label Noise in Medical Imaging
-        </p>
-        <div className="flex justify-center mb-8">
+    <footer className="bg-[var(--color-muted)] py-12 px-4 sm:px-6 border-t border-[var(--color-border)]">
+      <div className="container mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-6">
+        <div className="text-center sm:text-left">
+          <div className="font-serif text-xl font-semibold text-[var(--color-ink)]">
+            GraDeCAR <span className="font-mono text-xs font-normal text-[var(--color-ink-soft)]">· WACVW 2026</span>
+          </div>
+          <p className="text-xs text-[var(--color-ink-soft)] mt-1">
+            Manish Gayen · Samiran Das (IISER Bhopal) · Shubhobrata Bhattacharya (IIT Kharagpur)
+          </p>
+        </div>
+
+        <div className="flex items-center gap-5 text-xs text-[var(--color-ink-soft)]">
           <a
             href="https://github.com/GayenManish07/GraDeCAR"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-2 text-[var(--color-ink)]/70 hover:text-[var(--color-ink)] transition-colors"
+            className="inline-flex items-center gap-1.5 font-medium text-[var(--color-ink)] hover:text-[var(--color-teal)] transition-colors"
           >
-            <Github className="w-5 h-5" />
-            <span>GitHub Repository</span>
+            <Github className="w-4 h-4" />
+            GitHub Repository
           </a>
+          <span>·</span>
+          <span>MIT License</span>
         </div>
-        <p className="text-sm text-[var(--color-ink)]/40">
-          © {new Date().getFullYear()} Manish Gayen, Samiran Das, Shubhobrata Bhattacharya.
-        </p>
       </div>
     </footer>
   );
