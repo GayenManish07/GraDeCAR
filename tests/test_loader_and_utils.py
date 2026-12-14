@@ -1,0 +1,142 @@
+"""Unit tests for GraDeCAR noise injection, log plotting, and dataset utilities."""
+
+import os
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+from PIL import Image
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+from noise import (  # noqa: E402
+    inject_label_noise,
+    multiclass_noisify,
+    noisify_pairflip,
+    noisify_structured,
+    noisify_symmetric,
+)
+from plot_logs import parse_training_log  # noqa: E402
+
+
+class TestNoiseInjection(unittest.TestCase):
+    def setUp(self):
+        rng = np.random.RandomState(42)
+        self.y = rng.randint(0, 5, size=2000)
+
+    def test_symmetric_noise_rate_and_numpy2_compat(self):
+        y_noisy, actual, P = noisify_symmetric(self.y, 0.3, nb_classes=5, random_state=7, verbose=False)
+        self.assertEqual(y_noisy.shape, self.y.shape)
+        self.assertTrue(np.allclose(P.sum(axis=1), 1.0))
+        self.assertAlmostEqual(actual, 0.3, delta=0.05)
+
+    def test_zero_noise_no_unbound_local_error(self):
+        for fn in (noisify_symmetric, noisify_structured, noisify_pairflip):
+            y_noisy, actual, P = fn(self.y, 0.0, nb_classes=5, random_state=7, verbose=False)
+            self.assertEqual(actual, 0.0)
+            np.testing.assert_array_equal(y_noisy, self.y)
+            np.testing.assert_allclose(P, np.eye(5))
+
+    def test_structured_noise_prefers_adjacent_classes(self):
+        _, _, P = noisify_structured(self.y, 0.3, nb_classes=5, random_state=7, verbose=False)
+        self.assertTrue(np.allclose(P.sum(axis=1), 1.0))
+        # For interior class 2, adjacent classes 1 and 3 must exceed distant classes 0 and 4
+        self.assertGreater(P[2, 1], P[2, 0])
+        self.assertGreater(P[2, 3], P[2, 4])
+
+    def test_pairflip_noise_cyclic(self):
+        _, actual, P = noisify_pairflip(self.y, 0.25, nb_classes=5, random_state=7, verbose=False)
+        self.assertAlmostEqual(actual, 0.25, delta=0.05)
+        self.assertAlmostEqual(P[4, 0], 0.25)
+
+    def test_inject_label_noise_none_passthrough(self):
+        y_noisy, actual, P = inject_label_noise(self.y, "none", 0.5, nb_classes=5, verbose=False)
+        self.assertEqual(actual, 0.0)
+        np.testing.assert_array_equal(y_noisy, self.y)
+        np.testing.assert_allclose(P, np.eye(5))
+
+    def test_deterministic_seed(self):
+        y1, _, _ = noisify_structured(self.y, 0.4, nb_classes=5, random_state=7, verbose=False)
+        y2, _, _ = noisify_structured(self.y, 0.4, nb_classes=5, random_state=7, verbose=False)
+        np.testing.assert_array_equal(y1, y2)
+
+
+class TestLogParser(unittest.TestCase):
+    def test_parse_training_log(self):
+        sample_log = "\n".join(
+            [
+                "--- Contrastive Round 1/10 (epochs=30, confident=2000/2929) ---",
+                "Epoch 1/30 | Avg Loss: 2.3456",
+                "Epoch 2/30 | Avg Loss: 1.9876",
+                "ResNet Epoch 1/30 - Loss: 0.8765",
+                "Updated confident pool: 2150 / 2929 (73.4%)",
+                "--- Contrastive Round 2/10 (epochs=27, confident=2150/2929) ---",
+                "Epoch 1/27 | Avg Loss: 1.5432",
+                "ResNet Epoch 1/27 - Loss: 0.4321",
+                "Updated confident pool: 2300 / 2929 (78.5%)",
+            ]
+        )
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".log", delete=False) as tf:
+            tf.write(sample_log)
+            tmp_path = tf.name
+        try:
+            rounds, r_con, r_cnn, e_con, e_cnn, pcts = parse_training_log(tmp_path)
+            self.assertEqual(rounds, [1, 2])
+            self.assertEqual(r_con, [1.9876, 1.5432])
+            self.assertEqual(r_cnn, [0.8765, 0.4321])
+            self.assertEqual(len(e_con), 3)
+            self.assertEqual(len(e_cnn), 2)
+            self.assertEqual(pcts, [73.4, 78.5])
+        finally:
+            os.remove(tmp_path)
+
+
+class TestTorchDependentComponents(unittest.TestCase):
+    def test_loader_and_relabelable_if_torch_available(self):
+        try:
+            import torch  # noqa: F401
+        except ImportError:
+            self.skipTest("PyTorch not installed in this environment")
+
+        from loader import MedicalImageDataset, RelabelableDataset
+        from main import compute_epoch_schedule
+
+        self.assertEqual(compute_epoch_schedule(30, 10, anneal=True), [30, 27, 24, 21, 18, 15, 12, 9, 6, 3])
+        self.assertEqual(compute_epoch_schedule(30, 12, anneal=True)[-2:], [1, 1])
+        self.assertEqual(compute_epoch_schedule(30, 3, anneal=False), [30, 30, 30])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            img_dir = os.path.join(tmpdir, "images")
+            os.makedirs(img_dir)
+            for i in range(6):
+                Image.new("RGB", (32, 32), color=(i * 40, 10, 10)).save(
+                    os.path.join(img_dir, f"img_{i}.png")
+                )
+            csv_path = os.path.join(tmpdir, "train.csv")
+            with open(csv_path, "w") as f:
+                f.write("id_code,diagnosis\n")
+                for i in range(6):
+                    f.write(f"img_{i},{i % 3}\n")
+
+            ds = MedicalImageDataset(
+                root=tmpdir,
+                csv_file=csv_path,
+                train=True,
+                noise_type="none",
+                noise_rate=0.0,
+                nb_classes=3,
+            )
+            self.assertEqual(len(ds), 6)
+            rel = RelabelableDataset(ds)
+            self.assertEqual(rel.get_label(0), 0)
+            rel.relabel(0, 2)
+            self.assertEqual(rel.get_label(0), 2)
+            self.assertEqual(rel.original_labels[0], 0)
+            self.assertEqual(rel.current_labels[0], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

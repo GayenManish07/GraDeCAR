@@ -1,0 +1,49 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Experiment caches, serialized models, and pickles
+*.pkl
+*.pickle
+*.pt
+*.pth
+*.pth.tar
+*.ckpt
+*.onnx
+
+# Publications / local PDFs
+*.pdf
+
+# Outputs, logs, and generated CSVs
+outputs/
+logs/
+checkpoints/
+plots/
+*.log
+confidence_logs.csv
+confident_samples.csv
+noisy_labels.csv
+predictions_*.csv
+
+# Local datasets (do not commit medical imaging data)
+data/
+datasets/
+
+# Node / Website build artifacts
+gradecar-website/node_modules/
+gradecar-website/dist/
+gradecar-website/.env
+gradecar-website/.env.local
+
+# IDE / OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

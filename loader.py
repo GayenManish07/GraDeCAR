@@ -1,236 +1,362 @@
+"""Dataset loader and relabelable wrapper for GraDeCAR.
+
+Supports APTOS 2019, HAM10000, and arbitrary CSV-indexed medical image
+classification datasets under both split-folder (`root/train`, `root/test`)
+and flat-folder (`root/images`) layouts.
+"""
+
+import csv
 import os
+from typing import Dict, List, Optional, Sequence, Tuple
+
 import numpy as np
 import pandas as pd
 from PIL import Image
-import torch
-from torch.utils.data import Dataset
-from torchvision import transforms
-import csv
+from torch.utils.data import Dataset, Subset
 
-class APTOS(Dataset):
-    def __init__(self, root, csv_file, train=True, val=False, transform=None, noise_type=None, noise_rate=0.2,
-                 random_state=0, img_size=(64, 64), nb_classes=5):
+from noise import (
+    inject_label_noise,
+    multiclass_noisify,
+    noisify_pairflip,
+    noisify_structured,
+    noisify_symmetric,
+)
+
+SUPPORTED_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
+DEFAULT_COL_PAIRS = (
+    ("id_code", "diagnosis"),   # APTOS 2019
+    ("image_id", "dx"),         # HAM10000
+    ("image", "label"),
+    ("filename", "label"),
+    ("image_name", "label"),
+)
+
+
+def resolve_images_dir(root: str, split: str, images_dir: Optional[str] = None) -> str:
+    """Resolve the image directory from explicit path, split subfolder, or flat images/."""
+    if images_dir is not None:
+        return os.path.expanduser(images_dir)
+
+    candidates = [
+        os.path.join(root, split),
+        os.path.join(root, "images"),
+        root,
+    ]
+    for path in candidates:
+        if os.path.isdir(path):
+            return path
+    return os.path.join(root, split)
+
+
+def resolve_csv_columns(
+    df: pd.DataFrame,
+    image_col: Optional[str] = None,
+    label_col: Optional[str] = None,
+    has_labels: bool = True,
+) -> Tuple[str, Optional[str]]:
+    """Resolve CSV column names for image filenames and (optional) class labels."""
+    cols = list(df.columns)
+    if not cols:
+        raise ValueError("CSV file has no columns.")
+
+    if image_col is not None:
+        if image_col not in df.columns:
+            raise ValueError(f"Column '{image_col}' not found in CSV columns: {cols}")
+        resolved_img = image_col
+    else:
+        resolved_img = None
+        for img_cand, _ in DEFAULT_COL_PAIRS:
+            if img_cand in df.columns:
+                resolved_img = img_cand
+                break
+        if resolved_img is None:
+            resolved_img = cols[0]
+
+    if not has_labels:
+        return resolved_img, None
+
+    if label_col is not None:
+        if label_col not in df.columns:
+            raise ValueError(f"Column '{label_col}' not found in CSV columns: {cols}")
+        resolved_lbl = label_col
+    else:
+        resolved_lbl = None
+        for _, lbl_cand in DEFAULT_COL_PAIRS:
+            if lbl_cand in df.columns and lbl_cand != resolved_img:
+                resolved_lbl = lbl_cand
+                break
+        if resolved_lbl is None:
+            if len(cols) < 2:
+                raise ValueError(
+                    f"CSV must contain at least 2 columns for labeled mode; got {cols}."
+                )
+            resolved_lbl = cols[1] if cols[0] == resolved_img else cols[0]
+
+    return resolved_img, resolved_lbl
+
+
+def resolve_image_path(data_dir: str, raw_name: str) -> Optional[str]:
+    """Find an image file in data_dir, trying common extensions if none is present."""
+    name = str(raw_name).strip()
+    direct_path = os.path.join(data_dir, name)
+    if os.path.isfile(direct_path):
+        return direct_path
+
+    _, ext = os.path.splitext(name)
+    if ext.lower() not in SUPPORTED_EXTENSIONS:
+        for cand_ext in SUPPORTED_EXTENSIONS + tuple(e.upper() for e in SUPPORTED_EXTENSIONS):
+            cand_path = os.path.join(data_dir, name + cand_ext)
+            if os.path.isfile(cand_path):
+                return cand_path
+
+    return None
+
+
+class MedicalImageDataset(Dataset):
+    """Generic CSV-backed medical image dataset with optional synthetic label noise.
+
+    Backward-compatible with the original `APTOS` loader interface while also
+    supporting HAM10000 and arbitrary custom datasets.
+    """
+
+    def __init__(
+        self,
+        root: str,
+        csv_file: str,
+        train: bool = True,
+        val: bool = False,
+        split: Optional[str] = None,
+        images_dir: Optional[str] = None,
+        image_col: Optional[str] = None,
+        label_col: Optional[str] = None,
+        label_map: Optional[Dict[str, int]] = None,
+        has_labels: bool = True,
+        transform=None,
+        noise_type: Optional[str] = None,
+        noise_rate: float = 0.0,
+        random_state: int = 7,
+        nb_classes: Optional[int] = None,
+        save_noisy_labels_path: Optional[str] = None,
+    ):
         self.root = os.path.expanduser(root)
-        self.csv_file = csv_file
+        self.csv_file = os.path.expanduser(csv_file)
         self.train = train
-        self.val = val  # Add a validation flag
+        self.val = val
+        self.split = split or ("train" if train else ("val" if val else "test"))
         self.transform = transform
         self.noise_type = noise_type
-        self.noise_rate = noise_rate
-        self.random_state = random_state
-        self.img_size = img_size
-        self.nb_classes = nb_classes
+        self.noise_rate = float(noise_rate)
+        self.random_state = int(random_state)
+        self.has_labels = has_labels
+        self.data_dir = resolve_images_dir(self.root, self.split, images_dir=images_dir)
 
-        # Set paths for train/val/test data
-        if self.train:
-            self.data_dir = os.path.join(self.root, 'train')
-        elif self.val:
-            self.data_dir = os.path.join(self.root, 'val')  # Add a validation directory
+        if not os.path.isfile(self.csv_file):
+            raise FileNotFoundError(
+                f"CSV file not found: '{self.csv_file}'. "
+                "Please pass a valid path via --data_dir / --train_csv / --test_csv."
+            )
+
+        self.images, raw_labels, self.image_names, self.label_map = self._load_data(
+            image_col=image_col,
+            label_col=label_col,
+            label_map=label_map,
+        )
+
+        if len(self.images) == 0:
+            raise FileNotFoundError(
+                f"No images found in '{self.data_dir}' matching entries in '{self.csv_file}'. "
+                "Check your --data_dir / --images_dir layout."
+            )
+
+        self.original_labels: List[int] = list(raw_labels)
+        self.labels: List[int] = list(raw_labels)
+
+        if self.has_labels:
+            inferred_classes = (max(self.labels) + 1) if self.labels else 0
+            self.nb_classes = nb_classes if nb_classes is not None else inferred_classes
         else:
-            self.data_dir = os.path.join(self.root, 'test')
+            self.nb_classes = nb_classes or 0
 
-        # Load dataset
-        self.images, self.labels, self.image_names = self._load_data()
+        self.actual_noise_rate = 0.0
+        self.transition_matrix = (
+            np.eye(self.nb_classes, dtype=np.float64) if self.nb_classes > 0 else None
+        )
 
-        # Store original labels for noise injection
-        self.original_labels = self.labels.copy()
-
-        # Inject label noise if specified (only for training set)
-        if self.train and self.noise_type is not None and self.noise_rate > 0:
-            self.labels, self.actual_noise_rate = self.noisify(
-                train_labels=np.array(self.labels),
+        # Inject synthetic label noise only on labeled training splits
+        if (
+            self.has_labels
+            and self.train
+            and self.noise_type is not None
+            and str(self.noise_type).lower() != "none"
+            and self.noise_rate > 0.0
+        ):
+            noisy_arr, self.actual_noise_rate, self.transition_matrix = inject_label_noise(
+                train_labels=np.asarray(self.original_labels, dtype=np.int64),
                 noise_type=self.noise_type,
                 noise_rate=self.noise_rate,
+                nb_classes=self.nb_classes,
                 random_state=self.random_state,
-                nb_classes=self.nb_classes  
+                verbose=True,
             )
-            print("Noise type:", self.noise_type)
-            print("Noise added. Actual noise rate: %.2f" % self.actual_noise_rate)
-            
-            self.noise_or_not = np.array(self.labels) == np.array(self.original_labels)
+            self.labels = noisy_arr.tolist()
+            print(f"Noise type: {self.noise_type} | Target rate: {self.noise_rate:.2f} | Actual rate: {self.actual_noise_rate:.2f}")
+
+            if save_noisy_labels_path is not None:
+                self.save_labels_to_file(
+                    self.original_labels, self.labels, save_noisy_labels_path
+                )
+
+            self.noise_or_not = np.asarray(self.labels) == np.asarray(self.original_labels)
         else:
             self.noise_or_not = np.ones(len(self.labels), dtype=bool)
 
-    def _load_data(self):
-        """
-        Loads image paths, labels, and image names from the dataset directory using a CSV file.
-        """
-        images = []
-        labels = []
-        image_names = []
-
-        # Read CSV file
+    def _load_data(
+        self,
+        image_col: Optional[str],
+        label_col: Optional[str],
+        label_map: Optional[Dict[str, int]],
+    ) -> Tuple[List[str], List[int], List[str], Optional[Dict[str, int]]]:
         df = pd.read_csv(self.csv_file)
-
-        for _, row in df.iterrows():
-            img_name = row['id_code']
-            label = row['diagnosis']  
-
-            # Append file extension if missing
-            if not img_name.endswith(('.png', '.jpg', '.jpeg', '.JPG')):
-                img_name += '.png'  # or '.jpg', depending on your file format
-
-            img_path = os.path.join(self.data_dir, img_name)
-            if os.path.exists(img_path):
-                images.append(img_path)
-                labels.append(label)
-                image_names.append(img_name)
-            else:
-                print(f"Warning: Image {img_name} not found in {self.data_dir}")
-
-        return images, labels, image_names
-
-    def __getitem__(self, index):
-        """
-        Args:
-            index (int): Index of the item to fetch.
-        Returns:
-            tuple: (image, target, index)
-        """
-        img_path, target, original_label, img_name = (
-            self.images[index],
-            self.labels[index],  # Use the noisy labels stored during initialization
-            self.original_labels[index],
-            self.image_names[index]
+        resolved_img_col, resolved_lbl_col = resolve_csv_columns(
+            df, image_col=image_col, label_col=label_col, has_labels=self.has_labels
         )
 
-        # Load and resize image
-        img = Image.open(img_path).convert('RGB')
-        #img = img.resize(self.img_size)  # resize if necessary
+        # Build or apply label mapping if labels are strings (e.g., HAM10000 dx codes)
+        active_label_map = dict(label_map) if label_map is not None else None
+        if self.has_labels and resolved_lbl_col is not None:
+            col_series = df[resolved_lbl_col]
+            if active_label_map is None and not pd.api.types.is_numeric_dtype(col_series):
+                unique_vals = sorted(str(v).strip() for v in col_series.dropna().unique())
+                active_label_map = {val: idx for idx, val in enumerate(unique_vals)}
 
-        # Apply transforms if specified
+        images: List[str] = []
+        labels: List[int] = []
+        image_names: List[str] = []
+        missing_count = 0
+
+        for _, row in df.iterrows():
+            raw_name = row[resolved_img_col]
+            img_path = resolve_image_path(self.data_dir, raw_name)
+            if img_path is None:
+                missing_count += 1
+                continue
+
+            images.append(img_path)
+            image_names.append(os.path.basename(img_path))
+
+            if self.has_labels and resolved_lbl_col is not None:
+                raw_lbl = row[resolved_lbl_col]
+                if active_label_map is not None:
+                    lbl_key = str(raw_lbl).strip()
+                    if lbl_key not in active_label_map:
+                        raise ValueError(
+                            f"Unknown label '{lbl_key}' not in label_map {active_label_map}."
+                        )
+                    labels.append(int(active_label_map[lbl_key]))
+                else:
+                    labels.append(int(raw_lbl))
+            else:
+                labels.append(-1)
+
+        if missing_count > 0:
+            print(
+                f"Warning: {missing_count} image(s) listed in '{self.csv_file}' "
+                f"were not found in '{self.data_dir}' and were skipped."
+            )
+
+        return images, labels, image_names, active_label_map
+
+    def __getitem__(self, index: int):
+        img = Image.open(self.images[index]).convert("RGB")
         if self.transform is not None:
             img = self.transform(img)
+        return img, int(self.labels[index])
 
-        #return img, target, index, original_label  #for coteaching
-        return img, target      #modified for cleanlab
-        #return img, target, index   #for cbs
-
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.images)
 
-   
-    def save_labels_to_file(self, original_labels, noisy_labels, file_path):
-        """
-        Save original and noisy labels to a CSV file.
-        Args:
-            original_labels (np.array): Array of original labels.
-            noisy_labels (np.array): Array of noisy labels.
-            file_path (str): Path to the output CSV file.
-        """
-        with open(file_path, mode='w', newline='') as f:
+    def save_labels_to_file(
+        self,
+        original_labels: Sequence[int],
+        noisy_labels: Sequence[int],
+        file_path: str,
+    ) -> None:
+        """Save clean and noisy training labels to a CSV file."""
+        parent = os.path.dirname(file_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(file_path, mode="w", newline="") as f:
             writer = csv.writer(f)
             writer.writerow(["Image_Name", "Original_Label", "Noisy_Label"])
-            
-            for img_name, original_label, noisy_label in zip(self.image_names, original_labels, noisy_labels):
-                writer.writerow([img_name, original_label, noisy_label])
+            for img_name, orig_lbl, noisy_lbl in zip(
+                self.image_names, original_labels, noisy_labels
+            ):
+                writer.writerow([img_name, int(orig_lbl), int(noisy_lbl)])
 
-    def noisify(self, train_labels, noise_type, noise_rate, random_state=0, nb_classes=None):
-        """
-        Inject label noise into the dataset.
-        Args:
-            train_labels (np.array): Array of true labels.
-            noise_type (str): Type of noise to inject ('symmetric' or 'pairflip').
-            noise_rate (float): Proportion of labels to corrupt.
-            random_state (int): Random seed for reproducibility.
-            nb_classes (int): Number of classes in the dataset.
-        Returns:
-            noisy_labels (np.array): Array of noisy labels.
-            actual_noise_rate (float): Actual noise rate after injection.
-        """
-        if nb_classes is None:
-            nb_classes = self.nb_classes  # Use the instance attribute if nb_classes is not provided
 
-        if noise_type == 'pairflip':
-            noisy_labels, actual_noise_rate = self.noisify_pairflip(train_labels, noise_rate, random_state, nb_classes)
-        elif noise_type == 'symmetric':
-            noisy_labels, actual_noise_rate = self.noisify_multiclass_symmetric(train_labels, noise_rate, random_state, nb_classes)
-        elif noise_type == 'structured':
-            noisy_labels, actual_noise_rate = self.noisify_structured(train_labels, noise_rate, random_state, nb_classes)
-        else:
-            print("no noise instructions given, using clean labels")
-            noisy_labels, actual_noise_rate = train_labels, 0.0
+class RelabelableDataset(Dataset):
+    """Dataset wrapper that supports progressive in-memory relabeling.
 
-        # Save original and noisy labels to a file
-        self.save_labels_to_file(self.original_labels, noisy_labels, "noisy_labels.csv")
+    Unlike the original wrapper, `get_label(idx)` and `current_labels` reflect
+    applied relabels without re-reading image files from disk.
+    """
 
-        return noisy_labels, actual_noise_rate
+    def __init__(self, dataset: Dataset):
+        self.dataset = dataset
+        self.relabels: Dict[int, int] = {}
 
-    def noisify_pairflip(self, y_train, noise, random_state=None, nb_classes=None):
-        """Inject pairflip noise into labels."""
-        P = np.eye(nb_classes)
-        n = noise
-        print("nb clases", nb_classes)
-        if n > 0.0:
-            # 0 -> 1
-            P[0, 0], P[0, 1] = 1. - n, n
-            for i in range(1, nb_classes - 1):
-                P[i, i], P[i, i + 1] = 1. - n, n
-            P[nb_classes - 1, nb_classes - 1], P[nb_classes - 1, 0] = 1. - n, n
+    def relabel(self, idx: int, new_label: int) -> None:
+        """Assign an updated label to sample `idx`."""
+        self.relabels[int(idx)] = int(new_label)
 
-            y_train_noisy = self.multiclass_noisify(y_train, P=P, random_state=random_state)
-            actual_noise = (y_train_noisy != y_train).mean()
-            print('Actual noise %.2f' % actual_noise)
-            y_train = y_train_noisy
-        
-        print("Pairflip Transition Matrix:\n", P)
+    def get_label(self, idx: int) -> int:
+        """Return the current effective label for sample `idx` without loading the image."""
+        idx = int(idx)
+        if idx in self.relabels:
+            return self.relabels[idx]
+        return int(self.original_labels[idx])
 
-        return y_train, actual_noise
+    @property
+    def original_labels(self) -> List[int]:
+        """Return the initial (post-noise-injection) labels of the wrapped dataset."""
+        if isinstance(self.dataset, Subset):
+            base_labels = self.dataset.dataset.labels
+            return [int(base_labels[i]) for i in self.dataset.indices]
+        return [int(lbl) for lbl in self.dataset.labels]
 
-    def noisify_multiclass_symmetric(self, y_train, noise, random_state=None, nb_classes=None):
-        """Inject symmetric noise into labels."""
-        P = np.ones((nb_classes, nb_classes))
-        n = noise
-        P = (n / (nb_classes - 1)) * P
-        print("nbclasses", nb_classes)
-        if n > 0.0:
-            P[0, 0] = 1. - n
-            for i in range(1, nb_classes - 1):
-                P[i, i] = 1. - n
-            P[nb_classes - 1, nb_classes - 1] = 1. - n
+    @property
+    def current_labels(self) -> List[int]:
+        """Return all labels with any accepted relabels applied."""
+        base = self.original_labels
+        return [self.relabels.get(i, base[i]) for i in range(len(base))]
 
-            y_train_noisy = self.multiclass_noisify(y_train, P=P, random_state=random_state)
-            actual_noise = (y_train_noisy != y_train).mean()
-            print('Actual noise %.2f' % actual_noise)
-            y_train = y_train_noisy
-        
-        print(" Transition Matrix:\n", P)
+    @property
+    def labels(self) -> List[int]:
+        """Return current effective labels (reflecting accepted relabels)."""
+        return self.current_labels
 
-        return y_train, actual_noise
+    def __getitem__(self, idx: int):
+        img, base_label = self.dataset[idx]
+        label = self.relabels.get(int(idx), int(base_label))
+        return img, label
 
-    def multiclass_noisify(self, y, P, random_state=0):
-        """Flip classes according to transition probability matrix P."""
-        assert P.shape[0] == P.shape[1]
-        assert np.max(y) < P.shape[0]
+    def __len__(self) -> int:
+        return len(self.dataset)
 
-        m = y.shape[0]
-        new_y = y.copy()
-        flipper = np.random.RandomState(random_state)
 
-        for idx in np.arange(m):
-            i = y[idx]
-            flipped = flipper.multinomial(1, P[i, :], 1)[0]
-            new_y[idx] = np.where(flipped == 1)[0]
+# Backward-compatible alias matching original codebase imports
+APTOS = MedicalImageDataset
 
-        return new_y
-
-    def noisify_structured(self, y_train, noise, random_state=None, nb_classes=None):
-        P = np.eye(nb_classes) * (1 - noise)  # Identity matrix scaled for self-label probability
-        n_adj = noise * 0.8  # Higher probability for adjacent classes
-        n_other = noise * 0.2 / (nb_classes - 2) if nb_classes > 2 else 0  # Lower probability for farther classes
-
-        for i in range(nb_classes):
-            if i > 0:
-                P[i, i - 1] = n_adj / 2  # Left adjacent class
-            if i < nb_classes - 1:
-                P[i, i + 1] = n_adj / 2  # Right adjacent class
-            for j in range(nb_classes):
-                if j != i and abs(i - j) > 1:
-                    P[i, j] = n_other  # Low probability for distant classes
-
-        P /= P.sum(axis=1, keepdims=True)  # Normalize probabilities
-        y_train_noisy = self.multiclass_noisify(y_train, P=P, random_state=random_state)
-        actual_noise = (y_train_noisy != y_train).mean()
-        print('Actual noise %.2f' % actual_noise)
-        print("Structured Transition Matrix:\n", P)
-        return y_train_noisy, actual_noise
+__all__ = [
+    "APTOS",
+    "MedicalImageDataset",
+    "RelabelableDataset",
+    "inject_label_noise",
+    "multiclass_noisify",
+    "noisify_pairflip",
+    "noisify_structured",
+    "noisify_symmetric",
+    "resolve_csv_columns",
+    "resolve_image_path",
+    "resolve_images_dir",
+]
